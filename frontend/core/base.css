@@ -426,7 +426,7 @@ body[data-route="intro"] .brand-bar{display:none}
 .map-list a{display:block;padding:11px 14px;border:1px solid var(--line);border-radius:10px;
   color:var(--blue);text-decoration:none;font-size:var(--fs-5);text-align:center;background:#f7fbff}
 
-/* ========== 意向岗位方向 chips ========== */
+/* ========== 意向方向 chips ========== */
 .chip-group{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 
 .chip{position:relative;display:inline-flex;align-items:center;padding:7px 12px;border:1px solid var(--line);

@@ -124,7 +124,7 @@ def _public_field_labels(aid: int) -> list[str]:
     """当前活动已发布表单的字段中文名，供协议「收集范围」逐项展示。
 
     只回 label，不回 key/选项/答案。取不到 schema 时回空列表，前端据此
-    用一句通用兜底，而不是继续显示写死的招聘字段。
+    用一句通用兜底，而不是继续显示写死的行业字段。
     """
     import form_store as fs
 
@@ -458,7 +458,7 @@ def save_profile(body: ProfileIn):
     if not row:
         raise HTTPException(404, "未找到报名记录，请先完成第一步")
     if not core and not form.custom_values(fields, values):
-        # 这个活动的第二步没有任何字段（例如非招聘类活动），不算错误
+        # 这个活动的第二步没有任何字段，不算错误
         return {"ok": True, "status": "profile_noop", "id": row["id"]}
 
     # answers 是**合并**不是覆盖：第一步可能已经写进了自定义字段，

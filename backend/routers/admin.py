@@ -362,7 +362,7 @@ def stats(token: str = ""):
 def admin_profile(token: str = ""):
     """后台报名画像：性别分布 + 来源渠道分布，不含姓名/手机号/openid。
 
-    2026-11-21 起不再输出学历/院校/意向岗位——那是招聘专场口径。
+    2026-11-21 起不再输出历史行业固定列——字段一律走动态表单。
     通用活动关心的是「报名的人从哪来、男女比例」，从 answers 里按
     当前 schema 的 label 找同名字段即可，任何活动都适用。
     """
@@ -541,7 +541,7 @@ def admin_reg_get(id: int, token: str = ""):
     """取单条报名完整信息，供编辑弹层预填（列表里是脱敏值，不能直接用）。仅管理员。
 
     通用字段（name/phone/gender）走列，其余字段从 answers 展开到顶层，
-    前端按活动 schema 的 key 取——不再有学历/岗位这类固定列。
+    前端按活动 schema 的 key 取——不再有学历/单位这类固定列。
     """
     require_admin(token)
     conn = get_conn()

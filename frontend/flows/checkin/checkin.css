@@ -62,7 +62,7 @@
 #view-status #status-flow{padding:clamp(11px,1.9vh,17px) 6px;
   background:#f8fbfc;border:0;border-radius:12px}
 
-/* 时间轴与福利区连成下半区：空白合并成头部下方的一段，不再劈成两块 */
+/* 时间轴与现场信息区连成下半区：空白合并成头部下方的一段，不再劈成两块 */
 #checkin-state > .ck-card-done .ck-flow + .ck-gifts{margin-top:16px}
 
 #checkin-state > .ck-card-done .ck-gifts .cta-card{min-height:74px;padding:12px 14px 12px 13px}

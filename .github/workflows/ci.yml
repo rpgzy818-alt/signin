@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖
+        run: pip install -r backend/requirements.txt
+
+      - name: 前端构建产物一致性
+        # --check 只比对产物是否为源码拼出的最新结果，不写文件。
+        # 产物入库是刻意选择（clone 即可用），所以必须有人盯着两份别漂移。
+        run: python3 scripts/build.py --check
+
+      - name: 品牌词闸门
+        run: python3 scripts/verify_brand.py
+
+      - name: 后端语法
+        run: python3 -m compileall -q backend
+
+      - name: 服务可启动
+        # 只验证装配层能起来，不连外部服务。DB_ENV=prod + 空库，
+        # 启动时的建表与播种都在内存 SQLite 里完成。
+        env:
+          DB_ENV: prod
+          ADMIN_TOKEN: ci-only-token
+          STAFF_TOKENS: ci-only-staff
+        run: |
+          cd backend
+          python3 -c "import main; print('routes:', len(main.app.routes))"

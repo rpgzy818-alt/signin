@@ -1,7 +1,7 @@
 /* meeting-h5 前端逻辑（功能优先版，视觉后续精修）
  * 路由：哈希路由适配静态托管。视图见 index.html data-route。
  * 授权：微信内静默授权拿 openid（snsapi_base）。
- *       生产经 rc-api /api/wx-openid 换 openid；dev 用 ?openid= 或本地生成 dev id。
+ *       生产经微信开放平台接口换 openid；dev 用 ?openid= 或本地生成 dev id。
  */
 (function () {
   "use strict";
@@ -139,7 +139,7 @@
     } catch (e) {}
     if (h && location.hash !== h) location.hash = h;
   }
-  // 微信回调 code 换 openid（经 rc-api，待与 rc-api 联调确认返回结构与 vid/src 参数）
+  // 微信回调 code 换 openid（自建后端代理；返回结构按开放平台约定）
   function wxExchange(code) {
     if (!RC_API) return Promise.resolve(null);   // 未接自有签名服务：跳过换取 openid
     return fetch(RC_API + "/wx-openid?code=" + encodeURIComponent(code))

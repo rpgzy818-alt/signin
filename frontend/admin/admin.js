@@ -346,9 +346,11 @@
     if (c.base) {
       base = String(c.base).replace(/\/+$/, "") + "/";
     } else {
-      var dir = location.pathname.replace(/[^\/]*$/, "");     // /platform-staging/admin/
-      dir = dir.replace(/admin\/$/, "");                       // → /platform-staging/
-      if (!dir || dir === "/") dir = "/platform-staging/";
+      var dir = location.pathname.replace(/[^\/]*$/, "");     // /some/prefix/admin/
+      dir = dir.replace(/admin\/$/, "");                       // → /some/prefix/
+      // 站点就在域名根、后台在 /admin/ 时，dir 退成 "/"，这是自部署的常态。
+      // 以前这里硬写平台内部路径，开源版绑独立域名会把二维码指向不存在的地址。
+      if (!dir) dir = "/";
       base = location.origin + dir;
     }
     return base + hp.replace(/^\/+/, "");

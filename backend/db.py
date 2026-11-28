@@ -20,7 +20,7 @@ from pgcompat import ConnProxy, DB_BACKEND, connect_postgres, ddl_for_backend, i
 TZ = zoneinfo.ZoneInfo("Asia/Shanghai")
 
 # 通用活动的字段选项：只保留跟行业无关的通用维度。
-# 学历/专业/海外经历/意向岗位等招聘专场常量已随招聘固定列一并删除（2026-11-21）。
+# 历史行业固定列已于 2026-11-21 全部移除，字段一律走动态表单 answers。
 # 来源四类可追溯：
 #   物料扫码 —— 海报/桌牌上的报名码，URL 带 from=material
 #   活动链接 —— 裸链接直接进来（推文正文、群里发的链接等），无 from 参数
@@ -36,7 +36,7 @@ GENDER_OPTIONS = ["男", "女"]
 SCHEMA = """
 -- ============ 平台层：机构 / 活动 / 能力开关 ============
 -- 租户边界 = 活动（activity）。注意与下面的 events 表区分：
---   activity = 一场需要被承接的活动（招聘会、宣讲会…），是租户
+--   activity = 一场需要被承接的活动（宣讲会、见面会…），是租户
 --   events   = 前端埋点流水，一行一次行为上报
 -- 两者只差一个 s，读写时务必看清，混用会串数据。
 
@@ -208,7 +208,7 @@ CREATE TABLE IF NOT EXISTS registration (
     closed_at       TEXT,
     closed_by       TEXT,
     -- P3 动态表单：除 name/phone/gender 三个通用字段走固定列外，其余全部进 answers JSON。
-    -- 通用活动不该预设学历/岗位这类行业字段——办什么会填什么，由活动自己的 schema 决定。
+    -- 通用活动不该预设学历/单位这类行业字段——办什么会填什么，由活动自己的 schema 决定。
     -- 固定列保留 name/phone 是因为：phone 要唯一索引与查重、name 要脱敏与呼叫凭证。
     answers         TEXT,
     schema_version  INTEGER NOT NULL DEFAULT 1        -- 该报名填写时用的 schema 版本
@@ -911,7 +911,7 @@ def _migrate(conn):
         ("registration", "status", "TEXT NOT NULL DEFAULT 'active'"),
         ("registration", "closed_at", "TEXT"),
         ("registration", "closed_by", "TEXT"),
-        # v67：国际区号（通用活动字段；第二步的招聘字段已随本次通用化删除）
+        # v67：国际区号（通用活动字段；第二步的历史行业字段已随本次通用化删除）
         ("registration", "phone_code", "TEXT NOT NULL DEFAULT '86'"),
         ("staff", "openid", "TEXT"),
         ("staff", "account_id", "INTEGER"),
@@ -1006,14 +1006,14 @@ def _migrate(conn):
 
 
 # 通用活动平台：报名表只保留通用列，行业字段一律进 answers JSON。
-# 该列清单同时用于重建迁移的数据搬运——只搬通用列，旧招聘列的值随之丢弃。
+# 该列清单同时用于重建迁移的数据搬运——只搬通用列，旧行业列的值随之丢弃。
 REG_COLS = ["id", "activity_id", "openid", "name", "phone", "phone_code", "gender",
             "channel", "privacy", "credential_code", "env", "is_smoke", "created_at",
             "status", "closed_at", "closed_by", "source_code", "answers", "schema_version"]
 
 
 def _rebuild_registration(conn):
-    """重建报名表：**去掉 UNIQUE(openid) + 去掉八列招聘专用字段**。
+    """重建报名表：**去掉 UNIQUE(openid) + 去掉八列历史行业固定列**。
 
     2026-11-21 起平台按通用活动规则建表，education/school/major/grad_time/
     current_status/overseas/overseas_country/intent 八列全部移除，值随重建丢弃
@@ -1031,7 +1031,7 @@ def _rebuild_registration(conn):
     if not row:
         return
     ddl = "".join((row["sql"] or "").split()).upper()
-    # UNIQUE(OPENID) 或任一招聘列还在 → 都要重建
+    # UNIQUE(OPENID) 或任一历史行业列还在 → 都要重建
     if "UNIQUE(OPENID)" not in ddl and "EDUCATION" not in ddl:
         return
 
@@ -1219,7 +1219,7 @@ FEATURES = [
     ("export",         "名单导出",   "basic", "CSV 导出与导出审计"),
     ("material",       "物料短码",   "basic", "投放物料归因"),
     ("card",           "权益卡领取", "basic", "领卡跳转与点击留痕"),
-    ("exhibition",     "基础展位",   "basic", "岗位导入、检索、二维码"),
+    ("exhibition",     "基础展位",   "basic", "名录导入、检索、二维码"),
     ("seat",           "基础座位",   "basic", "座位导入、查座、调座"),
     ("self_query",     "自助查询",   "basic", "姓名+手机后四位查展位座位"),
     ("dashboard",      "平台看板",   "value", "跨活动汇总与活动健康度"),

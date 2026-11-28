@@ -7,7 +7,7 @@
  *
  * 两种形态：
  *   机构子域（<code>.<ORG_DOMAIN_SUFFIX>）：   https://demo.example.com/summit2026
- *   主站路径（/platform-staging/）：            https://your-site.example.com/platform-staging/?a=summit2026
+ *   主站路径（/events/）：                        https://your-site.example.com/events/?a=summit2026
  *
  * **?a= 形态永久保留**。已印出去的海报、推文、工单里的链接都是它，任何一次
  * 「统一改成路径式」都会让那些物料当场失效。

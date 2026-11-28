@@ -77,7 +77,7 @@ class RegisterIn(BaseModel):
     privacy: bool = False
     channel: Optional[str] = "活动链接"
     source_code: Optional[str] = None   # 投放物料短码（URL 的 m 参数），无则空
-    # 动态表单：所有非固定列的字段值都在这里。行业字段（学历/单位/岗位…）
+    # 动态表单：所有非固定列的字段值都在这里。自定义字段（单位/职务…）
     # 一律走 answers，不再有专属具名字段——办什么活动填什么，我们不预设。
     answers: Optional[dict] = None
 
@@ -513,7 +513,7 @@ def show_phone(p, full) -> str:
 
 
 def get_openid(req: Request) -> Optional[str]:
-    # 本地联调用 ?openid= ；真机由前端经 rc-api 换得后通过 X-Openid 或 body 传入
+    # 本地联调用 ?openid= ；真机由前端经微信接口换得后通过 X-Openid 或 body 传入
     q = req.query_params.get("openid")
     if q:
         return q
