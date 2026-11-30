@@ -528,27 +528,14 @@
 
           <section class="ad-tab" id="tab-actperm">
             <div class="ad-panel">
-              <div class="ad-panel-title">能力开关 <span class="ad-panel-hint" id="pf-feature-hint">按活动生效，改完立即写入</span></div>
-              <div id="pf-features" class="pf-features"></div>
-              <p class="form-msg" id="pf-msg"></p>
+              <div class="ad-panel-title">能力说明 <span class="ad-panel-hint">开源版为单机构，能力固定开启</span></div>
+              <p class="ad-panel-hint" style="margin:0">签到会开源版不区分版本档位：报名、签到、核销、导出等能力全部可用，无需在此设置。
+                需要按版本分档、按机构授权的能力管理，请见托管版。</p>
             </div>
             <div class="ad-panel" id="pf-members-panel">
-              <div class="ad-panel-title">活动成员 <span class="ad-panel-hint">授权在授出那一刻快照，之后改全局账号不影响本活动</span></div>
-              <div id="pf-members" class="pf-members"></div>
-              <form id="pf-grant" class="pf-grant">
-                <label>账号
-                  <select name="account_id" id="pf-account"></select>
-                </label>
-                <label>角色
-                  <select name="role" id="pf-role">
-                    <option value="member">普通成员（看脱敏数据 + 核销）</option>
-                    <option value="activity_admin">活动管理员（本活动全部能力）</option>
-                  </select>
-                </label>
-                <label>备注<input name="note" type="text" placeholder="选填，例如「现场签到负责人」" maxlength="40" /></label>
-                <button type="submit" class="btn-primary">授权 / 更新</button>
-                <p class="form-msg" id="pf-grant-msg"></p>
-              </form>
+              <div class="ad-panel-title">现场工作人员 <span class="ad-panel-hint">开源版用现场工作人员口令，不设机构账号体系</span></div>
+              <p class="ad-panel-hint" style="margin:0">在「现场工作人员」页添加核销员并绑定口令即可。
+                机构级账号与分权授权属于托管版能力。</p>
             </div>
           </section>
 

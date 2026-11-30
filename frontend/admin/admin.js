@@ -640,7 +640,7 @@
     else if (name === "orgs") bindOrgsPage();
     else if (name === "dashboard") bindDashboardPage();
     else if (name === "activities") bindActivitiesPage();
-    else if (name === "actperm") { bindFeatures(); bindMembers(); }
+    else if (name === "actperm") { /* 开源版单机构：能力恒开，无需绑定；面板是静态说明 */ }
     else if (name === "riskwords") bindRiskWords();
     else if (name === "form") bindFormPage();
     else if (name === "staff") loadAdminStaff();

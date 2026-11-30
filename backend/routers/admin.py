@@ -2677,62 +2677,16 @@ def admin_features_get(token: str = ""):
 
 @router.put("/api/admin/features")
 def admin_features_set(body: FeatureSetIn, token: str = ""):
-    """设本活动的能力开关：只写传了的 key，并清掉本活动的缓存。
+    """开源版不提供「改能力开关」——单机构、能力恒开，没有分层可切。
 
-    活动开关是「在机构已买范围内往下关」，不是「自己开通没买的能力」。
-    要开一个没授权的能力必须走机构级接口 `/platform/orgs/{oid}/features`
-    由平台超管操作——否则基础版机构管理员能把 plus 专属能力自己勾出来。
+    原实现引用了 `plan.py`（机构档位价目），而该文件属托管版、不进开源仓，
+    任何调用都会 ModuleNotFoundError → 500。这里改为明确 410 Gone：
+    让调用方一眼看出「这个能力在开源版不存在」，而不是以为是 bug。
 
-    校验与写入分两段：全部 key 验过再落库，避免非法 key 让前面几条先写进去，
-    留下「勾了一半」的状态。关闭（on=0）永远允许——关自己的能力不算越权。
+    只读的 `GET /api/admin/features` 保留——它回答「本版有哪些能力、是否开启」，
+    对前端展示有用，且不碰任何机构授权概念。
     """
-    from feature import enabled_map, invalidate, KEYS
-    acc = require_admin(token)
-    aid = actx.current_id()
-    conn = get_conn()
-
-    # 本活动所属机构已授权（enabled=1）的能力集合
-    row = conn.execute("SELECT org_id FROM activity WHERE id=?", (aid,)).fetchone()
-    org_id = row["org_id"] if row else None
-    entitled = set()
-    if org_id is not None:
-        for r in conn.execute(
-            "SELECT feature_key FROM org_entitlement WHERE org_id=? AND enabled=1",
-            (org_id,),
-        ).fetchall():
-            entitled.add(r["feature_key"])
-
-    # 第一段：全量校验，不写库
-    import plan as _plan
-    labels = _plan.feature_labels()
-    wanted = []
-    for key, val in (body.features or {}).items():
-        if key not in KEYS:
-            raise HTTPException(400, "未知能力 key: %s" % key)
-        on = 1 if bool(val) else 0
-        if on and key not in entitled:
-            raise HTTPException(403, "本机构未开通「%s」，请联系平台开通" % labels.get(key, key))
-        wanted.append((key, on))
-
-    # 第二段：校验全过才写
-    now = now_iso()
-    changed = []
-    for key, on in wanted:
-        cur = conn.execute(
-            "UPDATE activity_feature SET enabled=?, created_at=? WHERE activity_id=? AND feature_key=?",
-            (on, now, aid, key),
-        )
-        if cur.rowcount == 0:
-            conn.execute(
-                "INSERT INTO activity_feature (activity_id, feature_key, enabled, created_at)"
-                " VALUES (?,?,?,?)",
-                (aid, key, on, now),
-            )
-        changed.append("%s=%s" % (key, "开" if on else "关"))
-    conn.commit()
-    invalidate(aid)
-    write_admin_log("feature_set", "活动 %s 能力开关: %s" % (aid, ", ".join(changed)), acc["username"])
-    return {"ok": True, "features": enabled_map(aid)}
+    raise HTTPException(410, "开源版为单机构，能力固定开启，不提供能力开关设置")
 
 
 # ============ 平台层：活动表单字段配置（P4-b3）============
