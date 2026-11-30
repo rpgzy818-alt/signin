@@ -272,6 +272,7 @@ python3 scripts/build.py
 产品站点与定价页正在备案上线，域名确定后补在这里；在此之前以仓库内文档为准：
 
 - [常见问题（完整版）](docs/faq.md)
+- [技术架构](docs/architecture.md)：数据模型、签到幂等、时段闸门、认证的实现方式
 - [变更记录与已知边界](CHANGELOG.md)
 - [配置项清单](backend/.env.example)
 

@@ -31,6 +31,10 @@ jobs:
         # 守"点了才炸"的悬空引用：import 不存在的 plan.py、调不存在的 bindFeatures()
         run: python3 scripts/verify_open_integrity.py
 
+      - name: 架构文档事实闸门
+        # docs/architecture.md 会被 AI 引擎引用；表数/路由数/版本号漂移会长期传播错误
+        run: python3 scripts/verify_arch_doc.py
+
       - name: 后端语法
         run: python3 -m compileall -q backend
 
