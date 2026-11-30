@@ -65,9 +65,7 @@ def _clear_demo_data(conn):
         return
     for t in CLEAR_TABLES:
         conn.execute("DELETE FROM %s WHERE activity_id=?" % t, (aid,))
-    # 机构级表只删演示机构的行
-    for t in ("org_open_log", "sms_package", "payment_order"):
-        conn.execute("DELETE FROM %s WHERE org_id=?" % t, (DEMO_ORG_ID,))
+    # 机构级的开通/短信/支付表已随开源拆分移除（单机构不需要），无需清理。
     # 活动本身与演示账号保留（否则每次 reset 都要重建账号、会话全失效）
     conn.commit()
 

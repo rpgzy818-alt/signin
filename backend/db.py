@@ -352,54 +352,8 @@ CREATE TABLE IF NOT EXISTS material_code (
 );
 CREATE INDEX IF NOT EXISTS idx_material_code_env ON material_code(env);
 
--- P6 展位/座位（基础类）。增值类（可视化展位图 / SVG 选座）只留 feature key，
--- 不建表、不实现——基础类不依赖任何增值模块。
--- 隐私：座位表只存手机号**后四位**，不存全号；审计里的姓名与后四位都哈希。
-CREATE TABLE IF NOT EXISTS activity_booth (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    activity_id INTEGER NOT NULL DEFAULT 1,
-    booth_no    TEXT NOT NULL,                    -- 展位号，活动内唯一
-    company     TEXT NOT NULL,                    -- 企业/单位名
-    positions   TEXT,                             -- JSON 数组：岗位名称
-    contact     TEXT,                             -- 咨询方式（公开信息，运营自填）
-    material_code TEXT,                           -- 展位二维码短码，归因用（复用物料码口径）
-    enabled     INTEGER NOT NULL DEFAULT 1,
-    note        TEXT,
-    env         TEXT NOT NULL,
-    created_at  TEXT NOT NULL,
-    updated_at  TEXT,
-    UNIQUE (activity_id, booth_no)
-);
 
-CREATE TABLE IF NOT EXISTS activity_seat (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    activity_id INTEGER NOT NULL DEFAULT 1,
-    area        TEXT NOT NULL DEFAULT '',         -- 区域（A 区/一楼…）
-    row_no      TEXT NOT NULL DEFAULT '',         -- 排
-    seat_no     TEXT NOT NULL DEFAULT '',         -- 座
-    person      TEXT NOT NULL,                    -- 姓名
-    phone_tail  TEXT NOT NULL,                    -- 手机号后四位，仅此，不存全号
-    source      TEXT NOT NULL DEFAULT 'import',   -- import / manual / adjust
-    note        TEXT,
-    env         TEXT NOT NULL,
-    created_at  TEXT NOT NULL,
-    updated_at  TEXT,
-    UNIQUE (activity_id, area, row_no, seat_no)
-);
 
--- 自助查询审计：只存哈希，不存明文姓名与后四位。
--- 命中与否都记一条——审计要能看出「谁在枚举」，而不是只记成功的查询。
-CREATE TABLE IF NOT EXISTS self_query_audit (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    activity_id INTEGER NOT NULL DEFAULT 1,
-    name_hash   TEXT NOT NULL,                    -- HMAC(姓名)，不可逆、可关联统计
-    tail_hash   TEXT NOT NULL,                    -- HMAC(后四位)
-    hit         INTEGER NOT NULL DEFAULT 0,       -- 是否命中（不泄露给查询者，仅审计用）
-    ip_hash     TEXT,                             -- IP 哈希，不存明文
-    env         TEXT NOT NULL,
-    created_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_self_query_audit_time ON self_query_audit(activity_id, created_at);
 
 -- 日程 / 议程（RD-04，基础版承诺项）：一张表两种 kind。
 -- schedule＝日程（按天的大块，如「11-29 上午 开幕式」）；
@@ -591,56 +545,8 @@ CREATE INDEX IF NOT EXISTS idx_account_session_hash ON account_session(token_has
 -- 三张表都是平台层，不带 activity_id（机构级），故不进 _ACTIVITY_SCOPED_TABLES。
 -- 金额一律存「分」（INTEGER），不用浮点——对账时一分都不能差。
 
--- 开通与权限变更留痕：开通、改版本、改配额、延期、功能位增删都记一条
-CREATE TABLE IF NOT EXISTS org_open_log (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    org_id         INTEGER NOT NULL,
-    action         TEXT NOT NULL,      -- open / plan_change / quota_change / extend / feature_on / feature_off / purge
-    plan           TEXT,
-    activity_quota INTEGER,
-    expires_at     TEXT,
-    source         TEXT,               -- manual / self
-    amount_fen     INTEGER NOT NULL DEFAULT 0,
-    operator       TEXT,               -- 操作人用户名或 'self'
-    note           TEXT,
-    created_at     TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_org_open_log_org ON org_open_log(org_id, created_at);
 
--- 短信包：包挂机构，余额机构内共用（活动只是用不用的开关）
-CREATE TABLE IF NOT EXISTS sms_package (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    org_id        INTEGER NOT NULL,
-    qty           INTEGER NOT NULL,       -- 购买条数
-    used          INTEGER NOT NULL DEFAULT 0,
-    price_fen     INTEGER NOT NULL,       -- 实付金额（分）
-    purchased_at  TEXT NOT NULL,
-    expires_at    TEXT NOT NULL,          -- 购买 +30 天；冻结期顺延
-    frozen_days   INTEGER NOT NULL DEFAULT 0,  -- 累计冻结天数，解冻时一次性顺延
-    order_id      INTEGER,               -- 关联 payment_order，手工加包时为空
-    source        TEXT NOT NULL DEFAULT 'manual',  -- manual / self
-    status        TEXT NOT NULL DEFAULT 'active',  -- active / exhausted / expired / purged
-    created_at    TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_sms_package_org ON sms_package(org_id, status, expires_at);
 
--- 支付订单：F 批启用。callback 幂等靠 out_trade_no 唯一。
-CREATE TABLE IF NOT EXISTS payment_order (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    org_id         INTEGER NOT NULL,
-    kind           TEXT NOT NULL,       -- plan（版本周期）/ sms（短信包）
-    amount_fen     INTEGER NOT NULL,
-    status         TEXT NOT NULL DEFAULT 'created',  -- created / paid / failed / refunded
-    out_trade_no   TEXT NOT NULL UNIQUE,
-    transaction_id TEXT,                -- 微信回调的 transaction_id
-    ref_id         INTEGER,             -- 支付成功后写的 sms_package.id 或 org_open_log.id
-    meta           TEXT,                -- 下单参数 JSON：{plan,months} 或 {qty}（F 批）
-    delivered_at   TEXT,                -- 发货时刻；与 status='paid' 同事务写
-    paid_at        TEXT,
-    raw            TEXT,                -- 回调原文（JSON），对账用
-    created_at     TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_payment_order_org ON payment_order(org_id, created_at);
 """
 
 _local = threading.local()
@@ -794,8 +700,6 @@ _PG_ADDITIONS = [
     ("organization", "contact_phone", "TEXT"),
     # 机构化 D/F 批：自助注册协议留痕 + 支付订单发货信息
     ("organization", "agreed_at", "TEXT"),
-    ("payment_order", "meta", "TEXT"),
-    ("payment_order", "delivered_at", "TEXT"),
     ("account", "org_id", "INTEGER NOT NULL DEFAULT 1"),
     # 风控词库扩面（2026-11-25）：分类 / 备注 / 来源，与 SQLite additions 一一对应
     ("risk_word", "category", "TEXT NOT NULL DEFAULT ''"),
@@ -856,7 +760,6 @@ _RLS_TABLES = (
     "card_claim", "card_action", "material_code", "admin_log",
     "export_log", "events", "activity_member", "form_schema",
     "activity_cta", "activity_channel",
-    "activity_booth", "activity_seat", "self_query_audit",
     "activity_agenda", "activity_speaker", "registration_attachment",
     "activity_material", "activity_gift", "gift_claim",
 )
@@ -973,9 +876,7 @@ def _migrate(conn):
         ("organization", "contact_phone", "TEXT"),
         # ---- 机构化 D/F 批：自助注册协议留痕 + 支付订单发货信息 ----
         ("organization", "agreed_at", "TEXT"),
-        ("payment_order", "meta", "TEXT"),
-        ("payment_order", "delivered_at", "TEXT"),
-        # ---- 风控词库扩面（2026-11-25）：分类 / 备注 / 来源 ----
+                # ---- 风控词库扩面（2026-11-25）：分类 / 备注 / 来源 ----
         # 老库里的词全是运营手加的，source 默认 custom 正好；
         # category 留空表示「未分类」，后台仍列在全部分类下。
         ("risk_word", "category", "TEXT NOT NULL DEFAULT ''"),
@@ -1388,7 +1289,6 @@ _ACTIVITY_SCOPED_TABLES = frozenset({
     "site_config", "card_claim", "card_action", "material_code",
     "admin_log", "events", "activity_member",
     "activity_cta", "activity_channel",
-    "activity_booth", "activity_seat", "self_query_audit",
     "activity_agenda", "activity_speaker", "registration_attachment",
     "activity_material", "activity_gift", "gift_claim",
 })
@@ -1397,8 +1297,6 @@ _ACTIVITY_SCOPED_TABLES = frozenset({
 # 平台层表：机构维度，不带 env 也不带 activity_id（跨环境、跨活动的实体）。
 # insert_row 对它们不注入 env——注入会报 "table X has no column named env"。
 _PLATFORM_TABLES = frozenset({
-    "organization", "org_entitlement", "org_open_log",
-    "sms_package", "payment_order",
 })
 
 
