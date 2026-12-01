@@ -1,0 +1,19 @@
+{
+  "at": "2026-11-25T12:02:35+08:00",
+  "scenario": "300 个不同 openid 核销 /checkin，50 并发在途（非同一人连点）",
+  "requested": 300,
+  "workers": 50,
+  "wall_seconds": 0.79,
+  "requests_per_second": 379.7,
+  "success_2xx": 300,
+  "error_5xx_or_timeout": 0,
+  "latency_ms": {
+    "p50": 36.8,
+    "p95": 628.2,
+    "p99": 700.6,
+    "max": 726.5
+  },
+  "checkin_rows": 300,
+  "error_samples": [],
+  "boundary": "本地单 uvicorn worker + SQLite，未含 nginx / 微信网关 / 公网抖动；为下限参考，非生产承诺。并发在途数=300 时客户端会出现连接重置（握手层，非业务 5xx），现场扫码天然分散，不按同一毫秒群发建模"
+}

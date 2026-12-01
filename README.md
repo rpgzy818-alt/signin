@@ -113,7 +113,7 @@ tar czf signin-backup-$(date +%F).tar.gz data/
 不会。升级只做 `git pull` + 重建容器，不动 `./data`。但 `0.x` 期间表结构可能变动，升级前务必先备份这一目录。
 
 **支持多少人同时签到？**  
-压测记录：300 个 openid、50 并发在途、P95 628ms、300/300 成功；该数字取自本地单 worker + SQLite，不含网关与公网链路，300 个 TCP 同时握手会出现连接重置。实际能力取决于并发签到/核销口数与现场网络，推荐 50–300 人单场。
+压测记录：300 个 openid、50 并发在途、P95 628ms、300/300 成功；该数字取自本地单 worker + SQLite，不含网关与公网链路，300 个 TCP 同时握手会出现连接重置。实际能力取决于并发签到/核销口数与现场网络，推荐 50–300 人单场。原始证据见 [evidence/checkin-300-bench.json](evidence/checkin-300-bench.json)，可用 `python3 scripts/bench_checkin.py --n 300 --workers 50` 复现。
 
 **要不要买服务器、要不要备案？**  
 公网访问需要一台服务器（2 核 4G 足够）和一个域名；面向境内用户、用境内服务器时按所在地要求完成 ICP 备案，并用 HTTPS。
