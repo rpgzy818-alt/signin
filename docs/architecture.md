@@ -19,7 +19,7 @@
 
 ## 服务装配
 
-`backend/main.py` 挂三层中间件（从内到外）：活动上下文 → 限流 → 日志 → CORS。
+`backend/main.py` 挂四层中间件（从内到外）：活动上下文 → 限流 → 日志 → CORS。
 顺序不能反：Starlette 的 `add_middleware` 插到列表头部，反了会导致 429 响应缺 CORS 头、
 被限流拒绝的请求不进日志。
 
@@ -39,6 +39,8 @@
 ## 数据模型
 
 `backend/db.py` 的 `SCHEMA` 定义 30 张表，覆盖活动、报名、签到、工作人员、物料、议程、附件、风控词与管理日志。
+（2026-11-30 从 36 张删掉 6 张得来。提交信息里写过「40→34」，那是用 `grep -c` 把注释和
+迁移里的重复建表语句一起数进去的误计数；精确口径是 SCHEMA 36→30。）
 数据库按 `activity_id` 区分活动；平台化前的单活动期主键 `id=1`，迁移时老数据全部归到默认活动 1。
 
 启动时的两步迁移是必要的：
@@ -65,21 +67,29 @@ return secrets.token_hex(4).upper()   # 8 位十六进制大写
 
 ## 签到与核销
 
-**三条入口共用一个幂等实现**，写在 `backend/checkin_core.py`：
+**写入签到记录的共用幂等实现**在 `backend/checkin_core.py` 的 `record()`。它有 5 个调用点：
 
-| 入口 | 接口 | 用途 |
+| 调用点 | 接口 | method 标记 |
 |---|---|---|
-| 自助签到 | `POST /api/checkin` | 参与者凭凭证号 / 手机号 / 微信 openid 签到 |
-| 现场补录 | `POST /api/walkin` | 工作人员替临时来人登记即签到 |
-| 工作人员核销 | `POST /api/verify/confirm` | 扫码查询后确认核销 |
+| 自助签到 | `POST /api/checkin` | 自助 |
+| 工作人员核销确认 | `POST /api/verify/confirm` | 核销 |
+| 离线同步 | `POST /api/verify/offline-sync` | `offline` |
+| 后台手工登记 | `POST /api/admin/manual-checkin` | 手工 |
+| 批量核销 | `POST /api/admin/activity/{aid}/batch-verify` | `batch` |
+
+**现场补录 `POST /api/walkin` 不走 `checkin_core`**——它在 `public.py` 里直接写 `checkin` 表：
+命中已有报名时先查 `checked_at`，有值就跳过插入；没有报名则新建报名再签到。
+这是历史实现，不要把它算进幂等核心的三条入口里。
 
 **幂等键是 `registration_id`**，不是凭证码本身。数据库唯一约束
-`(activity_id, registration_id WHERE checked_at IS NOT NULL)` 是正确性的兜底；
-写入时捕获唯一约束冲突，翻译成"已核销"返回，不抛 500。
-应用层仍保留一次 SELECT 做快速返回——绝大多数重复请求走这条路，
-但真正的正确性靠数据库约束，因为并发窗口里两次 INSERT 可能同时通过应用层检查。
+`idx_checkin_dedup ON checkin(activity_id, registration_id) WHERE checked_at IS NOT NULL`
+是正确性的兜底；写入时捕获唯一约束冲突（SQLite `IntegrityError` 与 PG `UniqueViolation` 都识别），
+翻译成"已核销"返回，不抛 500。应用层仍保留一次 SELECT 做快速返回——
+绝大多数重复请求走这条路，但真正的正确性靠数据库约束，因为并发窗口里
+两次 INSERT 可能同时通过应用层检查。
 
-重复扫码的表现：页面显示已签到，不产生第二条签到记录。
+重复扫码的表现：HTTP 200，`{"ok": true, "status": "already", "checked_at": <时间>}`，
+不产生第二条签到记录。
 
 ## 时段闸门
 
@@ -88,6 +98,11 @@ return secrets.token_hex(4).upper()   # 8 位十六进制大写
 `window_invalid`（库里时间串是否坏掉）、`server_time` 与 `window`。
 
 签到开放 = 人工开关打开 **且** 当前时间落在窗口内。报名提交不受时段闸门限制。
+
+**闸门实际检查点**：`gate_state()` 只在 `POST /api/checkin`（自助签到）与 `POST /api/walkin`（现场补录）
+两个入口被调用。工作人员核销 `POST /api/verify/confirm`、批量核销、后台手工登记与离线同步
+都不查时段——它们是现场人工操作的兜底通道，不受窗口拦截。
+这与 CHANGELOG「核销受时段控制」的概括不完全一致，以本节代码事实为准。
 
 **默认关闭**：`CHECKIN_SWITCH` 默认 `false`，避免活动没开始就有人签上。
 时段留空时取"启动当天的 09:00–18:00"，所以在晚上做部署验收会看到"当前不在签到时段"——

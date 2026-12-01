@@ -56,8 +56,16 @@ def main():
           "token_hex(4)" in db and "8 位" in doc, "")
     check("幂等键写明 registration_id",
           "幂等键" in doc and "registration_id" in doc, "")
-    check("三条签到入口都在文档里",
+    check("签到入口都在文档里",
           all(x in doc for x in ("/api/checkin", "/api/walkin", "/api/verify/confirm")), "")
+    # 11-30 交叉核验抓出的两处硬错误，钉死防回归：
+    # ① 中间件是四层不是三层；② walkin 不调 checkin_core.record()。
+    check("中间件层数写对（四层）",
+          "挂四层中间件" in doc and "挂三层中间件" not in doc, "")
+    check("walkin 明确标注不走 checkin_core",
+          "不走 `checkin_core`" in doc and "5 个调用点" in doc, "")
+    check("时段闸门检查点写清（只有两个入口查）",
+          "两个入口被调用" in doc and "不查时段" in doc, "")
     check("时段闸门单一入口写明",
           "gate_state()" in doc and "唯一判定入口" in doc, "")
     check("库名闸门写明",
