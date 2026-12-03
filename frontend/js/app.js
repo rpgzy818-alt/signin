@@ -3285,7 +3285,10 @@ function frValidate(step, values) {
   // 联网后自动补传。去重靠后端 registration_id 唯一索引（P8-a），
   // 前端只管存与传，不判断是否重复——那会引入客户端时钟与状态不一致。
   var OFFLINE_KEY = "checkin_offline_queue";
-  var OFFLINE_MAX = 200;
+  // 上限必须盖住「单场最多 300 人 + 现场断网」这个最坏情况，留一截余量。
+  // 原来是 200：一场 300 人、断网半小时正好撞满，之后每次确认都存不进去。
+  // 500 条 JSON 约 150KB，localStorage 5MB 装得下，容量不是约束。
+  var OFFLINE_MAX = 500;
   // 单批条数必须与后端 routers/staff.py 的上限一致。两边不一致的后果不是一句报错，
   // 而是队列一旦超过 50 条就永远传不上去：前端整批发、后端整批拒、前端静默吞掉。
   var OFFLINE_BATCH = 50;
@@ -3294,12 +3297,15 @@ function frValidate(step, values) {
     try { return JSON.parse(localStorage.getItem(OFFLINE_KEY) || "[]") || []; }
     catch (e) { return []; }
   }
+  // 返回值用字符串而不是布尔：调用处必须区分「本地队列满了」和「写不进去」。
+  // 两者对工作人员的处置完全相反——满了要去找信号补传，写不进去得换设备；
+  // 原来统一返回 false，界面一律说「网络异常」，人就会一直重试一个永远不会成功的事。
   function offlinePush(item) {
     var q = offlineQueue();
-    if (q.length >= OFFLINE_MAX) return false;
+    if (q.length >= OFFLINE_MAX) return "full";
     q.push(item);
-    try { localStorage.setItem(OFFLINE_KEY, JSON.stringify(q)); refreshOfflineBadge(); return true; }
-    catch (e) { return false; }
+    try { localStorage.setItem(OFFLINE_KEY, JSON.stringify(q)); refreshOfflineBadge(); return "ok"; }
+    catch (e) { return "error"; }
   }
   function offlineSave(q) {
     try { localStorage.setItem(OFFLINE_KEY, JSON.stringify(q)); } catch (e) {}
@@ -3436,14 +3442,18 @@ function frValidate(step, values) {
         // P8-b：断网时把已核对身份的核销意图暂存本地，联网后自动补传。
         // 没有离线签名凭证（预取失败/过期）就不能暂存——宁可让工作人员
         // 走补录台，也不能存一个补传时会被拒的无效凭证。
-        if (offlineToken && offlinePush({
+        var pushRes = offlineToken ? offlinePush({
               token: token, offline_token: offlineToken,
               checked_at: new Date().toISOString(), code: code
-            })) {
+            }) : "";
+        if (pushRes === "ok") {
           toast("已离线登记，联网后自动补传");
           var fc0 = $("#vf-code"); if (fc0) { fc0.value = ""; fc0.focus(); }
           box.innerHTML = '<div class="vf-card vf-empty"><b>已离线登记</b>' +
             '<span>网络恢复后会自动补传，请勿重复核销此人。</span></div>';
+        } else if (pushRes === "full") {
+          // 说清是"本地满了"而不是"网络异常"：这句直接决定他去不去找信号
+          toast("本机离线记录已满（" + OFFLINE_MAX + " 条），请先联网补传再登记");
         } else {
           toast("网络异常，且无法离线登记，请稍后重试");
         }

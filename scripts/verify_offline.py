@@ -60,27 +60,36 @@ def main():
     check("不再整批提交", "items: q" not in js)
     check("下标基准是 slice（分片后按 q[i] 会取错条目）", "var it = slice[i]" in js)
 
-    print("\n[3] 补传失败必须可见")
+    print("\n[3] 队列容量要盖住单场人数")
+    m_max = re.search(r"var OFFLINE_MAX\s*=\s*(\d+)", js)
+    max_n = int(m_max.group(1)) if m_max else -1
+    # 产品定位是 50–300 人单场；队列上限低于 300 就意味着"整场断网时后段全部存不进去"
+    check("上限 ≥ 300（单场人数上限）", max_n >= 300, "= %s" % max_n)
+    check("offlinePush 返回状态而非布尔", 'return "full"' in js and 'return "ok"' in js)
+    check("满队列有专门提示（不能说成网络异常）", 'pushRes === "full"' in js
+          and "本机离线记录已满" in js)
+
+    print("\n[4] 补传失败必须可见")
     check("有失败提示函数", "function notifyOfflineSyncFailed(" in js)
     check("提示有节流（30 秒）", "OFFLINE_TIP_AT" in js and "30000" in js)
     check("catch 不再静默吞掉", ".catch(function () { notifyOfflineSyncFailed(); })" in js)
     check("失败时角标转警示色", "markOfflineBadgeWarn" in js and "vf-offline-warn" in css)
 
-    print("\n[4] 待补传角标")
+    print("\n[5] 待补传角标")
     check("核销页有挂载点", 'id="vf-offline"' in html)
     check("有渲染函数且读 localStorage", "function refreshOfflineBadge(" in js
           and "offlineQueue().length" in js)
-    check("入队后刷新", "refreshOfflineBadge(); return true" in js)
+    check("入队后刷新", 'refreshOfflineBadge(); return "ok"' in js)
     check("换 hash 进核销页也刷新", 'indexOf("verify") >= 0) refreshOfflineBadge()' in js)
 
-    print("\n[5] 预取竞态：按钮状态机")
+    print("\n[6] 预取竞态：按钮状态机")
     check("有「离线准备中」态", "离线准备中…" in js)
     check("预取期间禁用按钮", 'cf.disabled = true;\n        cf.textContent = "离线准备中…"' in js
           or ("cf.disabled = true" in js and "离线准备中…" in js))
     check("有 3 秒兜底", "3000" in js and "settleConfirm" in js)
     check("拿不到凭证时明示不可用", "确认签到（离线不可用）" in js)
 
-    print("\n[6] 产物已重建")
+    print("\n[7] 产物已重建")
     check("产物含分批补传", "syncOfflineBatch" in prod)
     check("产物含角标刷新", "refreshOfflineBadge" in prod)
     check("产物含角标挂载点", 'id="vf-offline"' in read("frontend/index.html"))
