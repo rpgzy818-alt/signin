@@ -3286,6 +3286,10 @@ function frValidate(step, values) {
   // 前端只管存与传，不判断是否重复——那会引入客户端时钟与状态不一致。
   var OFFLINE_KEY = "checkin_offline_queue";
   var OFFLINE_MAX = 200;
+  // 单批条数必须与后端 routers/staff.py 的上限一致。两边不一致的后果不是一句报错，
+  // 而是队列一旦超过 50 条就永远传不上去：前端整批发、后端整批拒、前端静默吞掉。
+  var OFFLINE_BATCH = 50;
+  var OFFLINE_TIP_AT = 0;        // 补传失败提示的节流时间戳
   function offlineQueue() {
     try { return JSON.parse(localStorage.getItem(OFFLINE_KEY) || "[]") || []; }
     catch (e) { return []; }
@@ -3294,38 +3298,79 @@ function frValidate(step, values) {
     var q = offlineQueue();
     if (q.length >= OFFLINE_MAX) return false;
     q.push(item);
-    try { localStorage.setItem(OFFLINE_KEY, JSON.stringify(q)); return true; }
+    try { localStorage.setItem(OFFLINE_KEY, JSON.stringify(q)); refreshOfflineBadge(); return true; }
     catch (e) { return false; }
   }
   function offlineSave(q) {
     try { localStorage.setItem(OFFLINE_KEY, JSON.stringify(q)); } catch (e) {}
   }
+
+  // 待补传角标：这个数字是工作人员判断「要不要举着手机去找信号」的唯一依据，
+  // 藏起来等于让人闭着眼睛干活。
+  function refreshOfflineBadge() {
+    var el = $("#vf-offline");
+    if (!el) return;
+    var n = offlineQueue().length;
+    el.textContent = n ? "待补传 " + n + " 条" : "";
+    el.style.display = n ? "block" : "none";
+    if (!n) el.classList.remove("vf-offline-warn");
+  }
+  function markOfflineBadgeWarn() {
+    var el = $("#vf-offline");
+    if (el && offlineQueue().length) el.classList.add("vf-offline-warn");
+  }
+
+  // 补传失败必须让人看见。navigator.onLine 只表示「有网卡」，不代表「能连上服务器」：
+  // 连着 WiFi 但没有外网时请求会失败、队列原样保留，静默吞掉的结果是工作人员
+  // 以为都传完了，回去一查全是没入库的。
+  function notifyOfflineSyncFailed() {
+    var now = Date.now();
+    if (now - OFFLINE_TIP_AT < 30000) return;   // 30 秒一次，避免每刷一次页面就弹一遍
+    OFFLINE_TIP_AT = now;
+    markOfflineBadgeWarn();
+    toast("离线记录补传失败，请检查网络后重试");
+  }
+
+  var SYNC_OK = 0;
   function syncOfflineQueue() {
     if (!navigator.onLine) return;
     var q = offlineQueue();
     if (!q.length) return;
+    SYNC_OK = 0;
+    syncOfflineBatch(q.slice(0, OFFLINE_BATCH));
+  }
+
+  function syncOfflineBatch(slice) {
     api("/verify/offline-sync", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: q })
+      body: JSON.stringify({ items: slice })
     }).then(function (r) {
-      if (!r.ok || !r.body.ok) return;
+      if (!r.ok || !r.body.ok) { notifyOfflineSyncFailed(); return; }
       var rows = (r.body.rows || []);
       // 只移除已确认入库的（checked / already）；rejected 留着等人工处理，
-      // 但不能无限重试同一个坏凭证——记一次失败次数后丢弃
-      var keep = [];
+      // 但不能无限重试同一个坏凭证——记一次失败次数后丢弃。
+      // 注意下标基准是 slice 而不是整个队列：分片后按 q[i] 取会拿错条目。
+      var done = 0, keep = [];
       rows.forEach(function (res, i) {
-        if (res.status === "checked" || res.status === "already") return;
-        var it = q[i];
+        if (res.status === "checked" || res.status === "already") { done++; return; }
+        var it = slice[i];
         it._fail = (it._fail || 0) + 1;
         if (it._fail < 3) keep.push(it);
       });
-      for (var i = rows.length; i < q.length; i++) keep.push(q[i]);
-      offlineSave(keep);
-      var s = r.body.summary || {};
-      if (s.checked || s.already) {
-        toast("离线核销已补传：成功 " + ((s.checked || 0) + (s.already || 0)) + " 条");
+      for (var i = rows.length; i < slice.length; i++) keep.push(slice[i]);
+      // 新队列 = 本批没入库的 + 还没提交的（保持原顺序，避免补传顺序错乱）
+      offlineSave(keep.concat(offlineQueue().slice(slice.length)));
+      SYNC_OK += done;
+      var rest = offlineQueue();
+      // 本批一条都没入库就停：继续递归只会在同一批坏凭证上空转
+      if (rest.length && done > 0) {
+        syncOfflineBatch(rest.slice(0, OFFLINE_BATCH));
+        return;
       }
-    }).catch(function () {});
+      if (SYNC_OK) toast("离线核销已补传：成功 " + SYNC_OK + " 条");
+      if (rest.length) notifyOfflineSyncFailed();
+      refreshOfflineBadge();
+    }).catch(function () { notifyOfflineSyncFailed(); });
   }
 
   function vfRenderLookup(r, token, code) {
@@ -3343,15 +3388,29 @@ function frValidate(step, values) {
     }
     html += '</div></div>';
     box.innerHTML = html;
-    // 联网时预取离线签名凭证（短时有效），断网点确认才能本地暂存
+    // 联网时预取离线签名凭证（短时有效），断网点确认才能本地暂存。
+    // 预取是异步的而按钮是同步绑定的：不锁住按钮，网慢时工作人员一点就撞上
+    // offlineToken 还是空的，直接被告知「无法离线登记」——网络越差越容易撞，
+    // 而网络差正是这个功能存在的全部理由。
     var offlineToken = "";
-    if (navigator.onLine && !r.checked_in) {
-      api("/verify/offline-token?token=" + encodeURIComponent(token) +
-          "&code=" + encodeURIComponent(code)).then(function (rr) {
-        if (rr.ok && rr.body.ok) offlineToken = rr.body.offline_token || "";
-      }).catch(function () {});
-    }
     var cf = $("#verify-confirm");
+    if (cf) {
+      var settleConfirm = function () {
+        cf.disabled = false;
+        cf.textContent = offlineToken ? "确认签到" : "确认签到（离线不可用）";
+      };
+      if (navigator.onLine) {
+        cf.disabled = true;
+        cf.textContent = "离线准备中…";
+        // 3 秒拿不到就当拿不到：现场不能让人盯着转圈等，他还要去核下一个人
+        setTimeout(function () { if (!offlineToken) settleConfirm(); }, 3000);
+        api("/verify/offline-token?token=" + encodeURIComponent(token) +
+            "&code=" + encodeURIComponent(code)).then(function (rr) {
+          if (rr.ok && rr.body.ok) offlineToken = rr.body.offline_token || "";
+          settleConfirm();
+        }).catch(function () { settleConfirm(); });
+      }
+    }
     if (cf) cf.addEventListener("click", function () {
       cf.disabled = true;
       cf.textContent = "正在签到…";
@@ -3368,12 +3427,12 @@ function frValidate(step, values) {
           });
         } else {
           cf.disabled = false;
-          cf.textContent = "确认签到";
+          cf.textContent = offlineToken ? "确认签到" : "确认签到（离线不可用）";
           toast((rr.body && rr.body.detail) || "核销失败，请重试");
         }
       }).catch(function () {
         cf.disabled = false;
-        cf.textContent = "确认签到";
+        cf.textContent = offlineToken ? "确认签到" : "确认签到（离线不可用）";
         // P8-b：断网时把已核对身份的核销意图暂存本地，联网后自动补传。
         // 没有离线签名凭证（预取失败/过期）就不能暂存——宁可让工作人员
         // 走补录台，也不能存一个补传时会被拒的无效凭证。
@@ -3394,6 +3453,12 @@ function frValidate(step, values) {
 
   function bindVerify() {
     var form = $("#verify-form"); if (!form) return;
+    refreshOfflineBadge();   // 上次没传完的，一进来就让人看见
+    // 换 hash 进核销页不会重跑 bindVerify，不在这里补一下，
+    // 第二次进来看到的还是上次那个数字（甚至空着）
+    window.addEventListener("hashchange", function () {
+      if (String(location.hash || "").indexOf("verify") >= 0) refreshOfflineBadge();
+    });
     var codeEl = $("#vf-code");
     // 凭证码统一大写：后台存的是大写 hex，小写输入查不到，输错一次就要重来
     if (codeEl) codeEl.addEventListener("input", function () {

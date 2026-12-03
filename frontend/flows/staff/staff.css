@@ -7,6 +7,13 @@
 
 #view-verify .vf-title{font-size:var(--fs-2);color:var(--ink);margin:0 0 5px}
 
+/* 待补传角标：N=0 时 JS 直接隐藏，不占位。
+   补传失败转警示色——队列还在本机压着，不能让工作人员以为传完了 */
+#view-verify .vf-offline{margin:10px 0 0;padding:6px 10px;border-radius:var(--r-sm);
+  background:var(--accent-soft);color:var(--teal-2);font-size:var(--fs-6);font-weight:600}
+
+#view-verify .vf-offline.vf-offline-warn{background:#fff4f1;color:var(--coral)}
+
 /* 现场补录页：套用与报名页一致的字段外观（原来是原生 input，明显掉队） */
 #view-walkin .form label{display:block;font-size:var(--fs-sm);color:#5b7180;margin-bottom:14px}
 

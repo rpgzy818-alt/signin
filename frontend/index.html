@@ -266,6 +266,8 @@
         <h2 class="vf-title">参会核销</h2>
         <p class="vf-who" id="verify-who">仅已绑定的现场工作人员可进入</p>
       </div>
+      <!-- 待补传角标：本机还压着几条离线记录，N=0 时由 JS 隐藏 -->
+      <div class="vf-offline" id="vf-offline" style="display:none"></div>
       <form id="verify-form" class="vf-form">
         <label id="verify-token-label" class="vf-token">核销凭据（token）<input name="token" type="text" placeholder="工作人员凭据" /></label>
         <div class="vf-scan">
